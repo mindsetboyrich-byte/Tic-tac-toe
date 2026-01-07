@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tic Tac Toe</title>
+
+<style>
+body{margin:0;font-family:Arial;background:#0f172a;color:#fff;text-align:center}
+.hidden{display:none}
+button{padding:12px 20px;border:none;border-radius:8px;background:#38bdf8;font-size:16px}
+.board{display:grid;grid-template-columns:repeat(3,100px);gap:10px;justify-content:center;margin:20px auto}
+.cell{width:100px;height:100px;font-size:48px;border-radius:12px;background:#1e293b;color:#fff;border:none}
+.cell:active{transform:scale(.9)}
+</style>
+</head>
+
+<body>
+
+<!-- MENU -->
+<div id="menu">
+  <h1>Tic Tac Toe</h1>
+  <button onclick="start('ai')">Play vs AI</button><br><br>
+  <button onclick="start('pvp')">Local PvP</button><br><br>
+  <button onclick="start('online')">Online Multiplayer</button>
+</div>
+
+<!-- GAME -->
+<div id="game" class="hidden">
+  <h2 id="status"></h2>
+  <div class="board" id="board"></div>
+  <button onclick="reset()">Restart</button>
+  <button onclick="back()">Menu</button>
+</div>
+
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<script>
+let board,current,mode,gameOver,socket;
+
+const win=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const boardDiv=document.getElementById("board");
+
+function start(m){
+  mode=m;
+  board=Array(9).fill("");
+  current="X";gameOver=false;
+  document.getElementById("menu").classList.add("hidden");
+  document.getElementById("game").classList.remove("hidden");
+  drawBoard();
+  if(mode==="online") onlineInit();
+  status();
+}
+
+function drawBoard(){
+  boardDiv.innerHTML="";
+  for(let i=0;i<9;i++){
+    let b=document.createElement("button");
+    b.className="cell";
+    b.onclick=()=>play(i);
+    boardDiv.appendChild(b);
+  }
+}
+
+function play(i){
+  if(board[i]||gameOver) return;
+  move(i,current);
+
+  if(check(current)) return end(current+" wins");
+  if(board.every(v=>v)) return end("Draw");
+
+  current=current==="X"?"O":"X";
+  status();
+
+  if(mode==="ai" && current==="O") setTimeout(ai,300);
+  if(mode==="online") socket.emit("move",{i,current});
+}
+
+function move(i,p){
+  board[i]=p;
+  boardDiv.children[i].innerText=p;
+}
+
+function ai(){
+  let best=-Infinity,move;
+  for(let i=0;i<9;i++){
+    if(!board[i]){
+      board[i]="O";
+      let s=minimax(false);
+      board[i]="";
+      if(s>best){best=s;move=i;}
+    }
+  }
+  play(move);
+}
+
+function minimax(isMax){
+  if(check("O")) return 1;
+  if(check("X")) return -1;
+  if(board.every(v=>v)) return 0;
+
+  let best=isMax?-Infinity:Infinity;
+  for(let i=0;i<9;i++){
+    if(!board[i]){
+      board[i]=isMax?"O":"X";
+      let s=minimax(!isMax);
+      board[i]="";
+      best=isMax?Math.max(best,s):Math.min(best,s);
+    }
+  }
+  return best;
+}
+
+function check(p){
+  return win.some(w=>w.every(i=>board[i]==p));
+}
+
+function end(msg){
+  gameOver=true;
+  document.getElementById("status").innerText=msg;
+}
+
+function status(){
+  document.getElementById("status").innerText=current+"'s turn";
+}
+
+function reset(){ start(mode); }
+function back(){
+  document.getElementById("game").classList.add("hidden");
+  document.getElementById("menu").classList.remove("hidden");
+}
+
+function onlineInit(){
+  socket=io("http://localhost:3000");
+  socket.on("move",d=>{
+    if(current!==d.current){
+      move(d.i,d.current);
+      current=current==="X"?"O":"X";
+      status();
+    }
+  });
+}
+</script>
+
+</body>
+</html>
